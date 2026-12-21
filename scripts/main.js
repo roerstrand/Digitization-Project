@@ -3,7 +3,6 @@
 =================================== */
 const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 const wideToc = window.matchMedia('(min-width: 1200px)');
-const systemDark = window.matchMedia('(prefers-color-scheme: dark)');
 
 const LANG = document.documentElement.lang === 'sv' ? 'sv' : 'en';
 const SCRIPT_URL = document.currentScript ? document.currentScript.src : new URL('scripts/main.js', location.href).href;
@@ -57,8 +56,7 @@ function storedTheme() {
 }
 
 function applyTheme() {
-  const stored = storedTheme();
-  const dark = stored === 'on' || (stored !== 'off' && systemDark.matches);
+  const dark = storedTheme() === 'on';
   document.body.classList.toggle('dark-mode', dark);
   const toggle = document.getElementById('darkToggle');
   if (toggle) toggle.setAttribute('aria-checked', String(dark));
@@ -66,9 +64,6 @@ function applyTheme() {
 }
 
 applyTheme();
-systemDark.addEventListener('change', () => {
-  if (storedTheme() === null) applyTheme();
-});
 
 const ICONS = {
   prev: '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>',
@@ -1076,7 +1071,7 @@ document.addEventListener('DOMContentLoaded', () => {
   setupMenu();
 
   /* --- Scroll reveal --- */
-  const revealTargets = document.querySelectorAll('.textbox, #about, .context-block, .press-archive');
+  const revealTargets = document.querySelectorAll('.reveal, .textbox, #about, .context-block, .press-archive');
   let contextBlockIndex = 0;
   revealTargets.forEach(el => {
     el.classList.add('reveal');
