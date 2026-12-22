@@ -84,16 +84,20 @@ test('scrollProgress is clamped between 0 and 1 and is 0 on pages without scroll
   assert.equal(scrollProgress(0, 800, 1000), 0);
 });
 
-test('magneticOffset follows the pointer by the given strength up to a limit', () => {
-  const { magneticOffset } = scriptGlobals();
-  assert.deepEqual({ ...magneticOffset(20, -10, 0.25, 6) }, { x: 5, y: -2.5 });
-  assert.deepEqual({ ...magneticOffset(80, -60, 0.25, 6) }, { x: 6, y: -6 });
+test('bandImageList keeps page images first, skips excluded ones and pads with fallbacks', () => {
+  const { bandImageList } = scriptGlobals();
+  const list = bandImageList(['hero', 'a', 'b'], ['a', 'x', 'y', 'z'], ['hero'], 4);
+  assert.deepEqual([...list], ['a', 'b', 'x', 'y']);
 });
 
-test('ambientImageFor cycles through the page images by section', () => {
-  const { ambientImageFor } = scriptGlobals();
-  assert.equal(ambientImageFor(4, ['a', 'b', 'c']), 'b');
-  assert.equal(ambientImageFor(0, []), null);
+test('sections get their own photo band and there is no page-wide photo layer', () => {
+  assert.match(css, /\.photo-band::before\s*\{[^}]*var\(--band/);
+  assert.doesNotMatch(css, /\.ambient\b/);
+});
+
+test('buttons use a plain glass material without rotating rims or highlight blobs', () => {
+  assert.doesNotMatch(css, /conic-gradient/);
+  assert.doesNotMatch(css, /#siteLogo::before/);
 });
 
 test('home page leaves room between the stats band and the page menu on narrow screens', () => {
