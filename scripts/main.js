@@ -64,7 +64,7 @@ function srcsetCandidate(srcset, minWidth) {
   return (fit || candidates[candidates.length - 1]).url;
 }
 
-function bandImageList(pageImages, fallbackImages, excluded, minCount) {
+function cardPhotoList(pageImages, fallbackImages, excluded, minCount) {
   const list = [];
   [pageImages, fallbackImages].forEach((source, i) => {
     source.forEach(url => {
@@ -909,39 +909,45 @@ function setupToc() {
    DOM READY
 =================================== */
 /* ===================================
-   LIVING GLASS (photo bands, light on glass, button feedback)
+   LIVING GLASS (card photos, light on glass, button feedback)
 =================================== */
 const GLASS_SURFACES = '.hero-panel, .gallery-wrapper, .stats-strip, .context-block, .process-section, .process-step, .textbox, #about, .cta-section, .meta-card, .meta-note, .digtimeline-body, .press-archive, .press-item, .method-section, .lessons-surface, .gallery-info, .tool-card, .section-footnote';
 const GLASS_CONTROLS = '#darkToggle, #langToggle, #siteLogo, #backToTop, #navToggle, .gallery-btn, .viewer-btn, .footer-connect a, .cta-btn, .metadata-link, .cta-secondary, .scan-link';
-const BAND_FALLBACK = ['baltictower/2.10(page13)', 'danishbuilding/4.13', 'germanbuilding/4.9', 'russianbuilding/2.6(page8)', 'baltictower/2.14(page24)', 'baltictower/2.12(page20)'];
-const PHOTO_BAND_SECTIONS = '.press-archive, .process-section, .cta-section, .info-group > .info-grid, .method-section, .lessons-surface';
+const CARD_PHOTOS = {
+  'page-tower': ['baltictower/4.1', 'baltictower/2.10(page13)', 'baltictower/4.5', 'baltictower/2.13(page23)', 'baltictower/4.2', 'baltictower/2.14(page24)'],
+  'page-danish': ['danishbuilding/4.10', 'danishbuilding/4.13', 'danishbuilding/4.14', 'danishbuilding/2.4(page6)'],
+  'page-german': ['germanbuilding/4.8', 'germanbuilding/4.9', 'germanbuilding/2.2(page4)'],
+  'page-russian': ['russianbuilding/2.6(page8)']
+};
+const CARD_PHOTO_MIX = ['baltictower/4.1', 'danishbuilding/4.10', 'germanbuilding/4.8', 'baltictower/2.13(page23)', 'danishbuilding/4.13', 'baltictower/4.5', 'germanbuilding/4.9', 'russianbuilding/2.6(page8)', 'baltictower/2.14(page24)', 'danishbuilding/2.4(page6)'];
+const PHOTO_CARDS = '.textbox, #about, .press-archive, .process-section, .cta-section, .meta-card, .meta-note, .method-section, .lessons-surface, .digtimeline-body, .context-block, .col-6';
 const finePointer = window.matchMedia('(hover: hover) and (pointer: fine)');
 
-function setupPhotoBands() {
-  const sections = [...document.querySelectorAll(PHOTO_BAND_SECTIONS)];
-  if (!sections.length) return;
+function setupCardPhotos() {
+  const cards = [...document.querySelectorAll(PHOTO_CARDS)]
+    .filter(card => !card.closest('.context-section'))
+    .filter(card => !card.matches('.col-6') || card.querySelector('article'));
+  if (!cards.length) return;
   const width = Math.min(1600, window.innerWidth * (window.devicePixelRatio || 1)) > 800 ? 1600 : 800;
-  const resolve = url => new URL(url, document.baseURI).href;
-  const pageImages = [...document.querySelectorAll('.gallery img')]
-    .map(img => srcsetCandidate(img.getAttribute('srcset'), width) || img.getAttribute('src'))
-    .filter(Boolean)
-    .map(resolve);
+  const photoUrl = name => `${ASSET_ROOT}img/web/${name}-${width}.webp`;
+  const pageKey = Object.keys(CARD_PHOTOS).find(key => document.body.classList.contains(key));
+  const pageImages = (pageKey ? CARD_PHOTOS[pageKey] : []).map(photoUrl);
+  const fallback = CARD_PHOTO_MIX.map(photoUrl);
   const hero = document.querySelector('.hero-img');
-  const excluded = hero ? [resolve(srcsetCandidate(hero.getAttribute('srcset'), width) || hero.getAttribute('src'))] : [];
-  const fallback = BAND_FALLBACK.map(name => `${ASSET_ROOT}img/web/${name}-${width}.webp`);
-  const images = bandImageList(pageImages, fallback, excluded, sections.length + 1);
+  const excluded = hero ? [new URL(srcsetCandidate(hero.getAttribute('srcset'), width) || hero.getAttribute('src'), document.baseURI).href] : [];
+  const images = cardPhotoList(pageImages, fallback, excluded, cards.length);
   if (!images.length) return;
 
-  const bands = sections.map((section, i) => {
-    const band = document.createElement('div');
-    band.className = 'photo-band';
-    section.parentNode.insertBefore(band, section);
-    band.appendChild(section);
-    band.dataset.band = images[(i + 1) % images.length];
-    return band;
+  cards.forEach((card, i) => {
+    const photo = document.createElement('span');
+    photo.className = 'card-photo';
+    photo.setAttribute('aria-hidden', 'true');
+    card.dataset.photo = images[i % images.length];
+    card.classList.add('has-card-photo');
+    card.prepend(photo);
   });
-  const load = band => band.style.setProperty('--band', `url("${band.dataset.band}")`);
-  if (!('IntersectionObserver' in window)) { bands.forEach(load); return; }
+  const load = card => card.style.setProperty('--photo', `url("${card.dataset.photo}")`);
+  if (!('IntersectionObserver' in window)) { cards.forEach(load); return; }
   const observer = new IntersectionObserver(entries => {
     entries.forEach(entry => {
       if (!entry.isIntersecting) return;
@@ -949,7 +955,7 @@ function setupPhotoBands() {
       observer.unobserve(entry.target);
     });
   }, { rootMargin: '800px 0px' });
-  bands.forEach(band => observer.observe(band));
+  cards.forEach(card => observer.observe(card));
 }
 
 function setupGlassSweep() {
@@ -1075,7 +1081,7 @@ function setupStatCountUp() {
 }
 
 function setupLivingGlass() {
-  setupPhotoBands();
+  setupCardPhotos();
   setupGlassSweep();
   setupPointerLight();
   setupPressRipple();

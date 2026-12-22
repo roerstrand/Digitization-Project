@@ -91,8 +91,8 @@ test('cardPhotoList keeps page images first, skips excluded ones and pads with f
 });
 
 test('cards show their own archive photo through the glass, without section bands', () => {
-  assert.match(css, /\.card-photo\s*\{[^}]*var\(--photo/);
-  assert.match(css, /\.card-photo\s*\{[^}]*mask-image/);
+  assert.match(css, /\.card-photo::before\s*\{[^}]*var\(--photo[^}]*mask-image/);
+  assert.match(css, /\.card-photo::after\s*\{[^}]*var\(--glass-base\)/);
   assert.doesNotMatch(css, /\.photo-band/);
   assert.doesNotMatch(css, /\.ambient\b/);
 });
