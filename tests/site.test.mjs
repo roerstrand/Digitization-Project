@@ -84,18 +84,25 @@ test('scrollProgress is clamped between 0 and 1 and is 0 on pages without scroll
   assert.equal(scrollProgress(0, 800, 1000), 0);
 });
 
-test('bandImageList keeps page images first, skips excluded ones and pads with fallbacks', () => {
-  const { bandImageList } = scriptGlobals();
-  const list = bandImageList(['hero', 'a', 'b'], ['a', 'x', 'y', 'z'], ['hero'], 4);
+test('cardPhotoList keeps page images first, skips excluded ones and pads with fallbacks', () => {
+  const { cardPhotoList } = scriptGlobals();
+  const list = cardPhotoList(['hero', 'a', 'b'], ['a', 'x', 'y', 'z'], ['hero'], 4);
   assert.deepEqual([...list], ['a', 'b', 'x', 'y']);
 });
 
-test('sections get their own photo band and there is no page-wide photo layer', () => {
-  assert.match(css, /\.photo-band::before\s*\{[^}]*var\(--band/);
+test('cards show their own archive photo through the glass, without section bands', () => {
+  assert.match(css, /\.card-photo\s*\{[^}]*var\(--photo/);
+  assert.match(css, /\.card-photo\s*\{[^}]*mask-image/);
+  assert.doesNotMatch(css, /\.photo-band/);
   assert.doesNotMatch(css, /\.ambient\b/);
 });
 
-test('buttons use a plain glass material without rotating rims or highlight blobs', () => {
+test('buttons share one sans-serif interface font', () => {
+  assert.match(css, /--ui-font:/);
+  for (const selector of ['#navToggle', '.cta-btn', '.cta-secondary', '.scan-link', '#backToTop', '.gallery-btn']) {
+    const rule = new RegExp(`${selector.replace('.', '\\.')}[^{]*\\{[^}]*font-family: var\\(--ui-font\\)`);
+    assert.match(css, rule, selector);
+  }
   assert.doesNotMatch(css, /conic-gradient/);
   assert.doesNotMatch(css, /#siteLogo::before/);
 });
