@@ -51,6 +51,34 @@ function t(text, vars = {}) {
   return base.replace(/\{(\w+)\}/g, (m, key) => (key in vars ? vars[key] : m));
 }
 
+function srcsetCandidate(srcset, minWidth) {
+  const candidates = (srcset || '').split(',')
+    .map(part => {
+      const [url, size] = part.trim().split(/\s+/);
+      return { url, width: parseInt(size, 10) || 0 };
+    })
+    .filter(candidate => candidate.url)
+    .sort((a, b) => a.width - b.width);
+  if (!candidates.length) return '';
+  const fit = candidates.find(candidate => candidate.width >= minWidth);
+  return (fit || candidates[candidates.length - 1]).url;
+}
+
+function scrollProgress(scrollY, scrollHeight, viewportHeight) {
+  const room = scrollHeight - viewportHeight;
+  if (room <= 0) return 0;
+  return Math.min(1, Math.max(0, scrollY / room));
+}
+
+function magneticOffset(dx, dy, strength, max) {
+  const pull = value => Math.max(-max, Math.min(max, value * strength));
+  return { x: pull(dx), y: pull(dy) };
+}
+
+function ambientImageFor(index, images) {
+  return images.length ? images[index % images.length] : null;
+}
+
 function storedTheme() {
   try { return localStorage.getItem('darkMode'); } catch (err) { return null; }
 }
@@ -877,6 +905,219 @@ function setupToc() {
 /* ===================================
    DOM READY
 =================================== */
+/* ===================================
+   LIVING GLASS (ambient photo, light on glass, responsive controls)
+=================================== */
+const GLASS_SURFACES = '.hero-panel, .gallery-wrapper, .stats-strip, .context-block, .process-section, .process-step, .textbox, #about, .cta-section, .meta-card, .meta-note, .digtimeline-body, .press-archive, .press-item, .method-section, .lessons-surface, .gallery-info, .tool-card, .section-footnote';
+const GLASS_CONTROLS = '#darkToggle, #langToggle, #siteLogo, #backToTop, #navToggle, .gallery-btn, .viewer-btn, .footer-connect a, .cta-btn, .metadata-link, .cta-secondary, .scan-link';
+const AMBIENT_FALLBACK = ['baltictower/2.10(page13)', 'danishbuilding/4.13', 'germanbuilding/4.9', 'russianbuilding/2.6(page8)', 'baltictower/2.14(page24)', 'baltictower/2.12(page20)'];
+const finePointer = window.matchMedia('(hover: hover) and (pointer: fine)');
+
+function ambientImages() {
+  const images = [];
+  const add = url => { if (url && !images.includes(url)) images.push(url); };
+  document.querySelectorAll('.hero-img, .gallery img').forEach(img => {
+    const pick = srcsetCandidate(img.getAttribute('srcset'), 800) || img.getAttribute('src');
+    if (pick) add(new URL(pick, document.baseURI).href);
+  });
+  if (images.length < 3) AMBIENT_FALLBACK.forEach(name => add(`${ASSET_ROOT}img/web/${name}-800.webp`));
+  return images;
+}
+
+function setupAmbient() {
+  const images = ambientImages();
+  if (!images.length) return;
+  const ambient = document.createElement('div');
+  ambient.className = 'ambient';
+  ambient.setAttribute('aria-hidden', 'true');
+  ambient.innerHTML = '<div class="ambient-layer"></div><div class="ambient-layer"></div>';
+  document.body.prepend(ambient);
+  document.body.classList.add('has-ambient');
+
+  const layers = [...ambient.children];
+  let front = 1;
+  let shown = null;
+  let wanted = null;
+  const show = url => {
+    wanted = url;
+    if (!url || url === shown) return;
+    const img = new Image();
+    img.src = url;
+    const swap = () => {
+      if (wanted !== url) return;
+      shown = url;
+      front = 1 - front;
+      layers[front].style.backgroundImage = `url("${url}")`;
+      layers[front].classList.add('is-on');
+      layers[1 - front].classList.remove('is-on');
+    };
+    (img.decode ? img.decode() : Promise.resolve()).then(swap, swap);
+  };
+
+  show(images[0]);
+  if (!('IntersectionObserver' in window) || images.length < 2) return;
+  const sections = [...document.querySelectorAll('.hero, .stats-strip, .gallery-container, .context-block, .press-archive, .process-section, .cta-section, .method-section, .lessons-surface, #about, .meta-card, #story, .info-group, footer')];
+  const observer = new IntersectionObserver(entries => {
+    entries.forEach(entry => {
+      if (entry.isIntersecting) show(ambientImageFor(sections.indexOf(entry.target), images));
+    });
+  }, { rootMargin: '-45% 0px -45% 0px' });
+  sections.forEach(section => observer.observe(section));
+}
+
+function setupGlassSweep() {
+  const surfaces = document.querySelectorAll(GLASS_SURFACES);
+  if (reducedMotion.matches || !('IntersectionObserver' in window)) return;
+  const observer = new IntersectionObserver(entries => {
+    entries.forEach(entry => {
+      if (!entry.isIntersecting) return;
+      entry.target.classList.add('glass-sweep');
+      observer.unobserve(entry.target);
+    });
+  }, { threshold: 0.2 });
+  surfaces.forEach(surface => observer.observe(surface));
+}
+
+function setupPointerLight() {
+  let lit = [];
+  let magnet = null;
+  let frame = 0;
+  let last = null;
+
+  const release = () => {
+    lit.forEach(el => {
+      el.classList.remove('is-lit');
+      el.style.removeProperty('--mx');
+      el.style.removeProperty('--my');
+    });
+    lit = [];
+  };
+
+  const releaseMagnet = () => {
+    if (!magnet) return;
+    magnet.style.removeProperty('translate');
+    magnet.style.removeProperty('--gx');
+    magnet.style.removeProperty('--gy');
+    magnet = null;
+  };
+
+  const update = () => {
+    frame = 0;
+    if (!last || !(last.target instanceof Element)) return;
+    const { clientX, clientY, target } = last;
+
+    const chain = [];
+    let node = target.closest(GLASS_SURFACES);
+    while (node) {
+      chain.push(node);
+      node = node.parentElement ? node.parentElement.closest(GLASS_SURFACES) : null;
+    }
+    lit.filter(el => !chain.includes(el)).forEach(el => {
+      el.classList.remove('is-lit');
+      el.style.removeProperty('--mx');
+      el.style.removeProperty('--my');
+    });
+    chain.forEach(el => {
+      const box = el.getBoundingClientRect();
+      el.style.setProperty('--mx', `${Math.round(clientX - box.left)}px`);
+      el.style.setProperty('--my', `${Math.round(clientY - box.top)}px`);
+      el.classList.add('is-lit');
+    });
+    lit = chain;
+
+    const control = target.closest(GLASS_CONTROLS);
+    if (control !== magnet) releaseMagnet();
+    if (!control) return;
+    magnet = control;
+    const box = control.getBoundingClientRect();
+    control.style.setProperty('--gx', `${Math.round(((clientX - box.left) / box.width) * 100)}%`);
+    control.style.setProperty('--gy', `${Math.round(((clientY - box.top) / box.height) * 100)}%`);
+    if (!reducedMotion.matches) {
+      const pull = magneticOffset(clientX - (box.left + box.width / 2), clientY - (box.top + box.height / 2), 0.22, 5);
+      control.style.translate = `${pull.x.toFixed(1)}px ${pull.y.toFixed(1)}px`;
+    }
+  };
+
+  document.addEventListener('pointermove', event => {
+    if (event.pointerType !== 'mouse' || !finePointer.matches) return;
+    last = event;
+    if (!frame) frame = requestAnimationFrame(update);
+  }, { passive: true });
+
+  document.documentElement.addEventListener('pointerleave', () => {
+    last = null;
+    release();
+    releaseMagnet();
+  });
+}
+
+function setupPressRipple() {
+  document.addEventListener('pointerdown', event => {
+    if (reducedMotion.matches || !(event.target instanceof Element)) return;
+    const control = event.target.closest(GLASS_CONTROLS);
+    if (!control) return;
+    const box = control.getBoundingClientRect();
+    const size = Math.max(box.width, box.height) * 2.4;
+    const ripple = document.createElement('i');
+    ripple.className = 'press-ripple';
+    ripple.setAttribute('aria-hidden', 'true');
+    ripple.style.width = `${size}px`;
+    ripple.style.height = `${size}px`;
+    ripple.style.left = `${event.clientX - box.left - size / 2}px`;
+    ripple.style.top = `${event.clientY - box.top - size / 2}px`;
+    control.appendChild(ripple);
+    ripple.addEventListener('animationend', () => ripple.remove(), { once: true });
+  }, { passive: true });
+}
+
+function setupScrollProgress() {
+  const button = document.getElementById('backToTop');
+  if (!button) return;
+  let frame = 0;
+  const update = () => {
+    frame = 0;
+    const progress = scrollProgress(window.scrollY, document.documentElement.scrollHeight, window.innerHeight);
+    button.style.setProperty('--progress', progress.toFixed(3));
+  };
+  window.addEventListener('scroll', () => { if (!frame) frame = requestAnimationFrame(update); }, { passive: true });
+  window.addEventListener('resize', update);
+  update();
+}
+
+function setupStatCountUp() {
+  const numbers = [...document.querySelectorAll('.stat-num')].filter(el => /^\d+$/.test(el.textContent.trim()));
+  if (!numbers.length || reducedMotion.matches || !('IntersectionObserver' in window)) return;
+  const run = el => {
+    const target = parseInt(el.textContent.trim(), 10);
+    const start = performance.now();
+    const duration = 1200;
+    const step = now => {
+      const k = Math.min(1, (now - start) / duration);
+      el.textContent = String(Math.round(target * (1 - Math.pow(1 - k, 3))));
+      if (k < 1) requestAnimationFrame(step);
+    };
+    el.setAttribute('aria-label', String(target));
+    requestAnimationFrame(step);
+  };
+  const observer = new IntersectionObserver(entries => {
+    entries.forEach(entry => {
+      if (!entry.isIntersecting) return;
+      run(entry.target);
+      observer.unobserve(entry.target);
+    });
+  }, { threshold: 0.6 });
+  numbers.forEach(el => observer.observe(el));
+}
+
+function setupLivingGlass() {
+  setupAmbient();
+  setupGlassSweep();
+  setupPointerLight();
+  setupPressRipple();
+  setupScrollProgress();
+  setupStatCountUp();
+}
+
 document.addEventListener('DOMContentLoaded', () => {
 
   /* --- Skip link --- */
@@ -1128,4 +1369,5 @@ document.addEventListener('DOMContentLoaded', () => {
   /* --- Gallery and image viewer --- */
   buildGallery();
   buildViewer();
+  setupLivingGlass();
 });
