@@ -97,14 +97,24 @@ test('cards show their own archive photo through the glass, without section band
   assert.doesNotMatch(css, /\.ambient\b/);
 });
 
-test('buttons share one sans-serif interface font', () => {
-  assert.match(css, /--ui-font:/);
-  for (const selector of ['#navToggle', '.cta-btn', '.cta-secondary', '.scan-link', '#backToTop', '.gallery-btn']) {
-    const rule = new RegExp(`${selector.replace('.', '\\.')}[^{]*\\{[^}]*font-family: var\\(--ui-font\\)`);
-    assert.match(css, rule, selector);
-  }
-  assert.doesNotMatch(css, /conic-gradient/);
-  assert.doesNotMatch(css, /#siteLogo::before/);
+const buttonSelectors = ['#darkToggle', '#langToggle', '#siteLogo', '#navToggle', '#backToTop', '.gallery-btn', '.viewer-btn', '.footer-connect a', '.cta-btn', '.metadata-link', '.cta-secondary', '.scan-link'];
+
+function buttonRule(declaration) {
+  return selector => new RegExp(`${selector.replace('.', '\\.')}(?=[,\\s])[^{}]*\\{[^}]*${declaration}`);
+}
+
+test('buttons share the serif typeface of the cards', () => {
+  assert.match(css, /--ui-font: 'Lora', serif/);
+  const usesUiFont = buttonRule('font-family: var\\(--ui-font\\)');
+  for (const selector of buttonSelectors) assert.match(css, usesUiFont(selector), selector);
+});
+
+test('buttons are made of the same frosted glass as the cards', () => {
+  assert.match(css, /--btn-glass: radial-gradient\([^;]*var\(--frost-dense\)[^;]*var\(--frost-core\)/);
+  const usesCardGlass = buttonRule('background:[^;]*var\\(--sheen\\)[^;]*var\\(--btn-glass\\)');
+  for (const selector of buttonSelectors) assert.match(css, usesCardGlass(selector), selector);
+  assert.doesNotMatch(css, /rgba\(18,13,8,0\.38\)/);
+  assert.doesNotMatch(css, /--btn-ink/);
 });
 
 test('home page leaves room between the stats band and the page menu on narrow screens', () => {
